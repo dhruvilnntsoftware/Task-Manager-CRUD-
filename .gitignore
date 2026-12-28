@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+!.env.example
+# Local tests
+/test/
+
+# Test report
+/DUE_DATE_TEST_REPORT.md
+coverage/
