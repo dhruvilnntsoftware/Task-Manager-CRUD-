@@ -1,0 +1,139 @@
+# Task Manager CRUD API
+
+A Node.js and Express REST API for creating, listing, updating, and deleting tasks. Tasks are stored in MongoDB with Mongoose and are scoped to the authenticated user.
+
+## Requirements
+
+- Node.js
+- MongoDB (local or hosted)
+- A JWT secret and a valid signed token for an existing user
+
+## Setup
+
+1. Install dependencies:
+
+   ```sh
+   npm install
+   ```
+
+2. Create a `.env` file in the project root:
+
+   ```env
+   MONGO_URI=mongodb://127.0.0.1:27017/task-manager
+   JWT_SECRET=replace-with-a-long-random-secret
+   ```
+
+   Set `MONGO_URI` to your MongoDB connection string. Keep `.env` and real secrets out of source control.
+
+3. Start the server:
+
+   ```sh
+   npm start
+   ```
+
+   The API listens on port `3000`. For development with automatic restarts:
+
+   ```sh
+   npm run dev
+   ```
+
+## Authentication
+
+Every task endpoint requires a JWT in the `token` cookie. The token must be signed with the configured `JWT_SECRET` and contain an `id` claim that is a valid MongoDB ObjectId. This project does not provide a login or token-issuance endpoint; obtain a token from your authentication provider.
+
+For example, set the cookie in a request with:
+
+```http
+Cookie: token=<your-jwt>
+```
+
+Missing, invalid, expired, or malformed user tokens receive `401 Unauthorized`.
+
+## Task fields
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `title` | string | Required on create; 3–100 characters |
+| `description` | string | Required on create; 10–1000 characters |
+| `status` | string | `pending`, `in-progress`, or `completed`; defaults to `pending` |
+| `dueDate` | string | Required on create; `YYYY-MM-DD`; today or a future date in `Asia/Kolkata` |
+
+Dates are stored as MongoDB dates representing midnight in `Asia/Kolkata`. On update, `dueDate` is optional if another field is being changed.
+
+## API
+
+All routes are prefixed with `/api/tasks`. Send JSON request bodies with `Content-Type: application/json`.
+
+### Create a task
+
+```http
+POST /api/tasks/create-task
+```
+
+```json
+{
+  "title": "Prepare release",
+  "description": "Complete the final release checklist",
+  "status": "pending",
+  "dueDate": "2099-12-31"
+}
+```
+
+Returns `201 Created` with a success message and the created task.
+
+### List the current user's tasks
+
+```http
+GET /api/tasks/list-tasks
+```
+
+Returns `200 OK` with the user's tasks, newest first.
+
+### Update a task
+
+```http
+PATCH /api/tasks/update-task/<task-id>
+```
+
+Send one or more of `title`, `description`, `status`, and `dueDate`. Unknown fields and empty update bodies are rejected.
+
+```json
+{
+  "status": "completed"
+}
+```
+
+Returns `200 OK` with the updated task.
+
+### Delete a task
+
+```http
+DELETE /api/tasks/delete-task/<task-id>
+```
+
+Returns `204 No Content` when the task is deleted.
+
+Task reads, updates, and deletes are restricted to the authenticated user. A task that does not exist or belongs to another user returns `404 Not Found`.
+
+## Example request
+
+Replace `<your-jwt>` and `<task-id>` with valid values:
+
+```sh
+curl -X GET http://localhost:3000/api/tasks/list-tasks \
+  -H "Cookie: token=<your-jwt>"
+```
+
+## Errors
+
+The API uses standard HTTP status codes. Invalid task data, malformed JSON, or invalid task IDs return `400`; missing or invalid authentication returns `401`; missing or inaccessible tasks return `404`; unexpected server failures return a generic `500` response.
+
+## Tests
+
+Run the test files with Node's built-in test runner:
+
+```sh
+node --test test/*.test.js
+```
+
+The tests exercise API validation and error handling using an in-process server and stubbed model operations; they do not require a live MongoDB instance. The `npm test` script is currently a placeholder and exits with an error.
