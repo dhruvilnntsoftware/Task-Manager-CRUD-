@@ -39,15 +39,21 @@ A Node.js and Express REST API for creating, listing, updating, and deleting tas
 
 ## Authentication
 
-Every task endpoint requires a JWT in the `token` cookie. The token must be signed with the configured `JWT_SECRET` and contain an `id` claim that is a valid MongoDB ObjectId. This project does not provide a login or token-issuance endpoint; obtain a token from your authentication provider.
+Every task endpoint requires a JWT in the `token` cookie. The token must be signed with the configured secret and contain an `id` claim that is a valid MongoDB ObjectId.
 
-For example, set the cookie in a request with:
+For local testing, generate a token from the project root:
+
+```sh
+node scripts/generate-token
+```
+
+The script prints a generated user ID and token. The token expires after one hour. In Postman, open **Cookies** for your local API host, add a cookie named `token`, and paste the printed token as its value. Alternatively, send the cookie header:
 
 ```http
 Cookie: token=<your-jwt>
 ```
 
-Missing, invalid, expired, or malformed user tokens receive `401 Unauthorized`.
+The script creates a token identity for testing; it does not insert a user document into MongoDB. Missing, invalid, expired, or malformed tokens receive `401 Unauthorized`.
 
 ## Task fields
 
