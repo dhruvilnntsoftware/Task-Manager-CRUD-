@@ -62,9 +62,9 @@ The script creates a token identity for testing; it does not insert a user docum
 | `title` | string | Required on create; 3–100 characters |
 | `description` | string | Required on create; 10–1000 characters |
 | `status` | string | `pending`, `in-progress`, or `completed`; defaults to `pending` |
-| `dueDate` | string | Required on create; `YYYY-MM-DD`; today or a future date in `Asia/Kolkata` |
+| `dueDate` | string | Required on create; valid `YYYY-MM-DD` or ISO 8601 date-time (for example, `2099-12-31T10:00:00Z`); past dates are allowed |
 
-Dates are stored as MongoDB dates representing midnight in `Asia/Kolkata`. On update, `dueDate` is optional if another field is being changed.
+Date-only values are stored at UTC midnight. ISO 8601 date-times are stored as their represented instant. On update, `dueDate` is optional if another field is being changed.
 
 ## API
 
@@ -81,7 +81,7 @@ POST /api/tasks
   "title": "Prepare release",
   "description": "Complete the final release checklist",
   "status": "pending",
-  "dueDate": "2099-12-31"
+  "dueDate": "2099-12-31T10:00:00Z"
 }
 ```
 

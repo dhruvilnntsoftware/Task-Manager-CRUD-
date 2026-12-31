@@ -123,6 +123,15 @@ test("Create without status uses the schema default", async () => {
   assert.equal(result.body.task.status, "pending");
 });
 
+test("Create rejects fields that are not supported", async () => {
+  const result = await sendCreate(
+    createPayload({ unexpected: "not allowed" }),
+  );
+
+  assert.equal(result.status, 400);
+  assert.deepEqual(result.body, { message: "invalid fields provided" });
+});
+
 test("Create accepts each supported status and rejects invalid status", async (t) => {
   for (const status of ["pending", "in-progress", "completed"]) {
     await t.test(`status=${status}`, async () => {

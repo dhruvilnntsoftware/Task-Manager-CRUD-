@@ -6,7 +6,10 @@ function handleTaskControllerError(res, error, operation) {
     error instanceof mongoose.Error.ValidationError ||
     error instanceof mongoose.Error.CastError
   ) {
-    console.warn(`${operation} rejected due to invalid task data:`, error.message);
+    console.warn(
+      `${operation} rejected due to invalid task data:`,
+      error.message,
+    );
     return res.status(400).json({ message: "Invalid task data" });
   }
 
@@ -14,28 +17,20 @@ function handleTaskControllerError(res, error, operation) {
   return res.status(500).json({ message: "Internal server error" });
 }
 
-const IST_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Kolkata",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-const IST_OFFSET_MILLISECONDS = (5 * 60 + 30) * 60 * 1000;
+function isValidDueDateFormat(dueDate) {
+  let datePart = dueDate.split("T")[0];
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
 
-function parseDueDateInIST(value) {
-  if (typeof value !== "string") {
-    return null;
-  }
-
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) {
-    return null;
+    return false;
   }
 
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+
   const isLeapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+
   const daysInMonth = [
     31,
     isLeapYear ? 29 : 28,
@@ -51,29 +46,23 @@ function parseDueDateInIST(value) {
     31,
   ];
 
-  if (month < 1 || month > 12 || day < 1 || day > daysInMonth[month - 1]) {
-    return null;
-  }
-
-  const todayParts = IST_DATE_FORMATTER.formatToParts(new Date());
-  const todayYear = todayParts.find((part) => part.type === "year").value;
-  const todayMonth = todayParts.find((part) => part.type === "month").value;
-  const todayDay = todayParts.find((part) => part.type === "day").value;
-  const todayIST = `${todayYear}-${todayMonth}-${todayDay}`;
-
-  if (value < todayIST) {
-    return null;
-  }
-
-  return new Date(
-    Date.UTC(year, month - 1, day) - IST_OFFSET_MILLISECONDS,
-  );
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth[month - 1];
 }
 
 async function createTaskController(req, res) {
   try {
+    const allowedFields = ["title", "description", "status", "dueDate"];
+    const providedFields = Object.keys(req.body || {});
+
+    const invalidFields = providedFields.filter(
+      (fields) => !allowedFields.includes(fields),
+    );
+    if (invalidFields.length > 0) {
+      return res.status(400).json({ message: "invalid fields provided" });
+    }
+
     const { title, description, status, dueDate } = req.body;
-    if (!title || !description) {
+    if (!title || !description || !dueDate) {
       return res.status(400).json({ message: "All fields are required" });
     } else if (
       typeof title !== "string" ||
@@ -101,11 +90,16 @@ async function createTaskController(req, res) {
       });
     }
 
-    const parsedDueDate = parseDueDateInIST(dueDate);
-    if (!parsedDueDate) {
-      return res
-        .status(400)
-        .json({ message: "invalid due date" });
+    if (typeof dueDate !== "string") {
+      return res.status(400).json({ message: "due date must be a string" });
+    }
+
+    const selectedDueDate = new Date(dueDate);
+    if (
+      Number.isNaN(selectedDueDate.getTime()) ||
+      !isValidDueDateFormat(dueDate)
+    ) {
+      return res.status(400).json({ message: "invalid due date or format" });
     }
 
     const task = await taskModel.create({
@@ -113,7 +107,7 @@ async function createTaskController(req, res) {
       title: title.trim(),
       description: description.trim(),
       status,
-      dueDate: parsedDueDate,
+      dueDate: selectedDueDate,
     });
 
     return res.status(201).json({
@@ -140,20 +134,22 @@ async function getAllTasksController(req, res) {
   }
 }
 
-async function getTaskController(req,res){
-  try{
+async function getTaskController(req, res) {
+  try {
     const taskID = req.params.id;
-    if(!taskID){
-      return res.status(400).json({message: "task ID is required"});
-    }else if(!mongoose.isObjectIdOrHexString(taskID)){
-      return res.status(400).json({message: "invalid task ID"});
+    if (!taskID) {
+      return res.status(400).json({ message: "task ID is required" });
+    } else if (!mongoose.isObjectIdOrHexString(taskID)) {
+      return res.status(400).json({ message: "invalid task ID" });
     }
-    const task = await taskModel.findOne({_id: taskID, user: req.user.id});
-    if(!task){
-      return res.status(404).json({message: "task not found"});
+    const task = await taskModel.findOne({ _id: taskID, user: req.user.id });
+    if (!task) {
+      return res.status(404).json({ message: "task not found" });
     }
-    return res.status(200).json({message: "task retrieved successfully", task});
-  }catch(err){
+    return res
+      .status(200)
+      .json({ message: "task retrieved successfully", task });
+  } catch (err) {
     return handleTaskControllerError(res, err, "Retrieving task");
   }
 }
@@ -230,13 +226,17 @@ async function updateTaskController(req, res) {
     }
 
     if (dueDate !== undefined) {
-      const parsedDueDate = parseDueDateInIST(dueDate);
-      if (!parsedDueDate) {
-        return res
-          .status(400)
-          .json({ message: "invalid due date" });
+      if (typeof dueDate !== "string") {
+        return res.status(400).json({ message: "due date must be a string" });
       }
-      task.dueDate = parsedDueDate;
+      const updatedDueDate = new Date(dueDate);
+      if (
+        Number.isNaN(updatedDueDate.getTime()) ||
+        !isValidDueDateFormat(dueDate)
+      ) {
+        return res.status(400).json({ message: "invalid due date or format" });
+      }
+      task.dueDate = updatedDueDate;
     }
 
     const updateTask = await task.save();
