@@ -1,6 +1,6 @@
 # Task Manager CRUD API
 
-A Node.js and Express REST API for creating, listing, updating, and deleting tasks. Tasks are stored in MongoDB with Mongoose and are scoped to the authenticated user.
+A Node.js and Express REST API for creating, listing, retrieving, updating, and deleting tasks. Tasks are stored in MongoDB with Mongoose and are scoped to the authenticated user.
 
 ## Requirements
 
@@ -39,15 +39,21 @@ A Node.js and Express REST API for creating, listing, updating, and deleting tas
 
 ## Authentication
 
-Every task endpoint requires a JWT in the `token` cookie. The token must be signed with the configured `JWT_SECRET` and contain an `id` claim that is a valid MongoDB ObjectId. This project does not provide a login or token-issuance endpoint; obtain a token from your authentication provider.
+Every task endpoint requires a JWT in the `token` cookie. The token must be signed with the configured secret and contain an `id` claim that is a valid MongoDB ObjectId.
 
-For example, set the cookie in a request with:
+For local testing, generate a token from the project root:
+
+```sh
+node scripts/generate-token
+```
+
+The script prints a generated user ID and token. The token expires after one hour. In Postman, open **Cookies** for your local API host, add a cookie named `token`, and paste the printed token as its value. Alternatively, send the cookie header:
 
 ```http
 Cookie: token=<your-jwt>
 ```
 
-Missing, invalid, expired, or malformed user tokens receive `401 Unauthorized`.
+The script creates a token identity for testing; it does not insert a user document into MongoDB. Missing, invalid, expired, or malformed tokens receive `401 Unauthorized`.
 
 ## Task fields
 
@@ -67,7 +73,7 @@ All routes are prefixed with `/api/tasks`. Send JSON request bodies with `Conten
 ### Create a task
 
 ```http
-POST /api/tasks/create-task
+POST /api/tasks
 ```
 
 ```json
@@ -84,15 +90,23 @@ Returns `201 Created` with a success message and the created task.
 ### List the current user's tasks
 
 ```http
-GET /api/tasks/list-tasks
+GET /api/tasks
 ```
 
 Returns `200 OK` with the user's tasks, newest first.
 
+### Get a task by ID
+
+```http
+GET /api/tasks/<task-id>
+```
+
+Returns `200 OK` with the task if it exists and belongs to the authenticated user. Invalid task IDs return `400 Bad Request`; missing or inaccessible tasks return `404 Not Found`.
+
 ### Update a task
 
 ```http
-PATCH /api/tasks/update-task/<task-id>
+PATCH /api/tasks/<task-id>
 ```
 
 Send one or more of `title`, `description`, `status`, and `dueDate`. Unknown fields and empty update bodies are rejected.
@@ -108,7 +122,7 @@ Returns `200 OK` with the updated task.
 ### Delete a task
 
 ```http
-DELETE /api/tasks/delete-task/<task-id>
+DELETE /api/tasks/<task-id>
 ```
 
 Returns `204 No Content` when the task is deleted.
@@ -120,7 +134,7 @@ Task reads, updates, and deletes are restricted to the authenticated user. A tas
 Replace `<your-jwt>` and `<task-id>` with valid values:
 
 ```sh
-curl -X GET http://localhost:3000/api/tasks/list-tasks \
+curl -X GET http://localhost:3000/api/tasks \
   -H "Cookie: token=<your-jwt>"
 ```
 
@@ -130,10 +144,10 @@ The API uses standard HTTP status codes. Invalid task data, malformed JSON, or i
 
 ## Tests
 
-Run the test files with Node's built-in test runner:
+Run the test suite with npm:
 
 ```sh
-node --test test/*.test.js
+npm test
 ```
 
-The tests exercise API validation and error handling using an in-process server and stubbed model operations; they do not require a live MongoDB instance. The `npm test` script is currently a placeholder and exits with an error.
+The tests exercise API validation and error handling using an in-process server and stubbed model operations; they do not require a live MongoDB instance.

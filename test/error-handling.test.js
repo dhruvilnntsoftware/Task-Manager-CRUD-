@@ -89,7 +89,7 @@ async function sendCreate(input, overrides = {}) {
       ...overrides,
     },
     () =>
-      request("/api/tasks/create-task", {
+      request("/api/tasks", {
         method: "POST",
         token: makeToken(),
         body: input,
@@ -98,14 +98,14 @@ async function sendCreate(input, overrides = {}) {
 }
 
 test("Missing JWT token returns 401", async () => {
-  const result = await request("/api/tasks/list-tasks");
+  const result = await request("/api/tasks");
 
   assert.equal(result.status, 401);
   assert.equal(result.body.message, "Unauthorized access");
 });
 
 test("Invalid JWT token returns 401 without leaking token errors", async () => {
-  const result = await request("/api/tasks/list-tasks", { token: "not-a-jwt" });
+  const result = await request("/api/tasks", { token: "not-a-jwt" });
 
   assert.equal(result.status, 401);
   assert.equal(result.body.message, "Unauthorized access");
@@ -113,7 +113,7 @@ test("Invalid JWT token returns 401 without leaking token errors", async () => {
 });
 
 test("Expired JWT token returns 401", async () => {
-  const result = await request("/api/tasks/list-tasks", {
+  const result = await request("/api/tasks", {
     token: makeToken({ id: USER_ID }, { expiresIn: -1 }),
   });
 
@@ -131,7 +131,7 @@ test("Valid JWT token reaches the list controller with the owner filter", async 
       },
     },
     () =>
-      request("/api/tasks/list-tasks", {
+      request("/api/tasks", {
         token: makeToken(),
       }),
   );
@@ -141,8 +141,51 @@ test("Valid JWT token reaches the list controller with the owner filter", async 
   assert.equal(queryFilter.user, USER_ID);
 });
 
+test("GET task by ID returns the task using the owner filter", async () => {
+  let queryFilter;
+  const task = { _id: TASK_ID, title: "Owned task" };
+  const result = await withModelOverrides(
+    {
+      findOne: async (filter) => {
+        queryFilter = filter;
+        return task;
+      },
+    },
+    () =>
+      request(`/api/tasks/${TASK_ID}`, {
+        token: makeToken(),
+      }),
+  );
+
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.task, task);
+  assert.deepEqual(queryFilter, { _id: TASK_ID, user: USER_ID });
+});
+
+test("GET task by ID rejects an invalid ID", async () => {
+  const result = await request("/api/tasks/not-an-object-id", {
+    token: makeToken(),
+  });
+
+  assert.equal(result.status, 400);
+  assert.deepEqual(result.body, { message: "invalid task ID" });
+});
+
+test("GET task by ID returns 404 when the task is not found", async () => {
+  const result = await withModelOverrides(
+    { findOne: async () => null },
+    () =>
+      request(`/api/tasks/${TASK_ID}`, {
+        token: makeToken(),
+      }),
+  );
+
+  assert.equal(result.status, 404);
+  assert.deepEqual(result.body, { message: "task not found" });
+});
+
 test("JWT without a valid user ID claim returns 401", async () => {
-  const result = await request("/api/tasks/list-tasks", {
+  const result = await request("/api/tasks", {
     token: makeToken({ id: "not-an-object-id" }),
   });
 
@@ -158,7 +201,7 @@ test("Missing JWT_SECRET is a server configuration error", async () => {
   console.error = (...args) => logCalls.push(args);
 
   try {
-    const result = await request("/api/tasks/list-tasks", {
+    const result = await request("/api/tasks", {
       token: makeToken(),
     });
 
@@ -194,7 +237,7 @@ test("Invalid request data returns 400", async () => {
 });
 
 test("Malformed JSON returns a generic JSON 400 response", async () => {
-  const result = await request("/api/tasks/create-task", {
+  const result = await request("/api/tasks", {
     method: "POST",
     token: makeToken(),
     rawBody: '{"title":',
@@ -208,7 +251,7 @@ test("A non-existent task returns 404", async () => {
   const result = await withModelOverrides(
     { findOne: async () => null },
     () =>
-      request(`/api/tasks/update-task/${TASK_ID}`, {
+      request(`/api/tasks/${TASK_ID}`, {
         method: "PATCH",
         token: makeToken(),
         body: { title: "Updated title" },

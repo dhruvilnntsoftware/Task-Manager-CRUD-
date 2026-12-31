@@ -140,6 +140,24 @@ async function getAllTasksController(req, res) {
   }
 }
 
+async function getTaskController(req,res){
+  try{
+    const taskID = req.params.id;
+    if(!taskID){
+      return res.status(400).json({message: "task ID is required"});
+    }else if(!mongoose.isObjectIdOrHexString(taskID)){
+      return res.status(400).json({message: "invalid task ID"});
+    }
+    const task = await taskModel.findOne({_id: taskID, user: req.user.id});
+    if(!task){
+      return res.status(404).json({message: "task not found"});
+    }
+    return res.status(200).json({message: "task retrieved successfully", task});
+  }catch(err){
+    return handleTaskControllerError(res, err, "Retrieving task");
+  }
+}
+
 async function updateTaskController(req, res) {
   try {
     const taskID = req.params.id;
@@ -225,7 +243,7 @@ async function updateTaskController(req, res) {
 
     return res
       .status(200)
-      .json({ message: "task uppdated successfully", task: updateTask });
+      .json({ message: "task updated successfully", task: updateTask });
   } catch (err) {
     return handleTaskControllerError(res, err, "Updating task");
   }
@@ -259,6 +277,7 @@ async function deleteTaskController(req, res) {
 module.exports = {
   createTaskController,
   getAllTasksController,
+  getTaskController,
   updateTaskController,
   deleteTaskController,
 };
