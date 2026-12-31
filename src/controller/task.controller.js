@@ -72,8 +72,16 @@ function parseDueDateInIST(value) {
 
 async function createTaskController(req, res) {
   try {
+    const allowedFields = ["title","description", "status","dueDate"];
+    const providedFields = Object.keys(req.body || {});
+
+    const invalidFields = providedFields.filter( fields => !allowedFields.includes(fields));
+    if(invalidFields.length > 0){
+      return res.status(400).json({message: "invalid fields provided"});
+    }
+    
     const { title, description, status, dueDate } = req.body;
-    if (!title || !description) {
+    if (!title || !description|| !dueDate) {
       return res.status(400).json({ message: "All fields are required" });
     } else if (
       typeof title !== "string" ||
