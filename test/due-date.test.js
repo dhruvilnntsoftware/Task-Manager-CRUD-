@@ -7,8 +7,7 @@ const mongoose = require("mongoose");
 const TEST_SECRET = "due-date-test-only-secret";
 const USER_ID = "507f1f77bcf86cd799439011";
 const TASK_ID = "507f191e810c19729de860ea";
-const FIXED_NOW = "2026-12-28T06:30:00.000Z";
-const IST_MIDNIGHT_2026_12_28 = "2026-12-27T18:30:00.000Z";
+const UTC_MIDNIGHT_2026_12_28 = "2026-12-28T00:00:00.000Z";
 const taskModel = require("../src/models/task.model");
 
 process.env.JWT_SECRET = TEST_SECRET;
@@ -30,14 +29,6 @@ after(async () => {
   }
 });
 
-function enableFixedClock(t) {
-  t.mock.timers.enable({
-    apis: ["Date"],
-    now: new Date(FIXED_NOW),
-  });
-  t.after(() => t.mock.timers.reset());
-}
-
 function dateOnly(value) {
   return {
     user: new mongoose.Types.ObjectId(USER_ID),
@@ -46,17 +37,6 @@ function dateOnly(value) {
     status: "pending",
     dueDate: value,
   };
-}
-
-function getTodayIST() {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const get = (type) => parts.find((part) => part.type === type).value;
-  return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
 async function withModelOverrides(overrides, operation) {
@@ -198,25 +178,23 @@ test("Mongoose Date casting without saving", async (t) => {
   }
 });
 
-test("Create API validation matrix with clock frozen at 2026-12-28 IST", async (t) => {
-  enableFixedClock(t);
-  assert.equal(getTodayIST(), "2026-12-28");
-
+test("Create API due-date validation matrix", async (t) => {
   const cases = [
     ["Today", "2026-12-28", 201],
     ["Tomorrow", "2026-12-29", 201],
     ["Future date", "2027-06-15", 201],
     ["Valid leap-year date", "2028-02-29", 201],
     ["Valid century leap-year date", "2400-02-29", 201],
-    ["Yesterday", "2026-12-27", 400],
-    ["Previous month", "2026-11-28", 400],
-    ["Previous year", "2025-12-28", 400],
+    ["Past date", "2026-12-27", 201],
+    ["Past month", "2026-11-28", 201],
+    ["Past year", "2025-12-28", 201],
     ["Slash format", "2028/12/20", 400],
     ["Day-month-year format", "28-12-2028", 400],
     ["Compact format", "20281220", 400],
     ["Unpadded month", "2028-2-20", 400],
     ["Leading/trailing spaces", " 2028-12-20 ", 400],
-    ["Date with time", "2028-12-20T00:00:00Z", 400],
+    ["Date with time", "2028-12-20T00:00:00Z", 201],
+    ["ISO UTC date-time", "2099-12-31T10:00:00Z", 201],
     ["Impossible February date (past)", "2026-02-30", 400],
     ["Non-leap February date", "2027-02-29", 400],
     ["Impossible April date (past)", "2026-04-31", 400],
@@ -245,16 +223,15 @@ test("Create API validation matrix with clock frozen at 2026-12-28 IST", async (
 });
 
 test("Update API validation and partial-update matrix", async (t) => {
-  enableFixedClock(t);
-
   const cases = [
     ["Title only, dueDate omitted", { title: "Renamed task" }, 200],
     ["Status only, dueDate omitted", { status: "completed" }, 200],
     ["Due date today", { dueDate: "2026-12-28" }, 200],
     ["Due date future", { dueDate: "2027-01-01" }, 200],
-    ["Due date past", { dueDate: "2026-12-27" }, 400],
+    ["Due date past", { dueDate: "2026-12-27" }, 200],
     ["Slash format", { dueDate: "2028/12/20" }, 400],
-    ["Date with time", { dueDate: "2028-12-20T00:00:00Z" }, 400],
+    ["Date with time", { dueDate: "2028-12-20T00:00:00Z" }, 200],
+    ["ISO UTC date-time", { dueDate: "2099-12-31T10:00:00Z" }, 200],
     ["Impossible calendar date", { dueDate: "2027-02-29" }, 400],
     ["Century non-leap date", { dueDate: "2100-02-29" }, 400],
     ["Number dueDate", { dueDate: Date.UTC(2028, 11, 20) }, 400],
@@ -271,36 +248,33 @@ test("Update API validation and partial-update matrix", async (t) => {
   }
 });
 
-test("IST date boundary and stored MongoDB Date instant", async (t) => {
-  enableFixedClock(t);
-  assert.equal(getTodayIST(), "2026-12-28");
-  t.diagnostic(`Frozen instant=${FIXED_NOW}; computed today in IST=${getTodayIST()}`);
+test("Date-only input stores UTC midnight and past dates are accepted", async (t) => {
+  const pastDate = "2026-12-27";
 
-  for (const [date, expectedStatus] of [
-    ["2026-12-27", 400],
-    ["2026-12-28", 201],
-    ["2026-12-29", 201],
-  ]) {
-    await t.test(`Create date ${date}`, async (t) => {
-      const result = await sendCreate(date);
-      reportHttpResult(t, date, result);
-      assert.equal(result.status, expectedStatus);
-      if (expectedStatus === 201 && date === "2026-12-28") {
-        assert.equal(result.body.task.dueDate, IST_MIDNIGHT_2026_12_28);
-      }
-    });
-  }
+  await t.test("Create accepts a past date-only value", async (t) => {
+    const result = await sendCreate(pastDate);
+    reportHttpResult(t, pastDate, result);
+    assert.equal(result.status, 201);
+    assert.equal(result.body.task.dueDate, "2026-12-27T00:00:00.000Z");
+  });
 
-  await t.test("Update date 2026-12-28 stores IST midnight", async (t) => {
-    const result = await sendUpdate({ dueDate: "2026-12-28" });
-    reportHttpResult(t, { dueDate: "2026-12-28" }, result);
+  await t.test("Update accepts a past date-only value", async (t) => {
+    const result = await sendUpdate({ dueDate: pastDate });
+    reportHttpResult(t, { dueDate: pastDate }, result);
     assert.equal(result.status, 200);
-    assert.equal(result.body.task.dueDate, IST_MIDNIGHT_2026_12_28);
+    assert.equal(result.body.task.dueDate, "2026-12-27T00:00:00.000Z");
+  });
+
+  await t.test("ISO timestamp preserves its UTC instant", async (t) => {
+    const dueDate = "2099-12-31T10:00:00Z";
+    const result = await sendCreate(dueDate);
+    reportHttpResult(t, dueDate, result);
+    assert.equal(result.status, 201);
+    assert.equal(result.body.task.dueDate, "2099-12-31T10:00:00.000Z");
   });
 });
 
-test("Due-date behavior under different process timezones", async (t) => {
-  enableFixedClock(t);
+test("Date-only due dates are timezone-independent", async (t) => {
   const originalTimezone = process.env.TZ;
   const storedDates = [];
 
@@ -312,7 +286,7 @@ test("Due-date behavior under different process timezones", async (t) => {
         reportHttpResult(t, `2026-12-28 (${timezone})`, result);
         assert.equal(result.status, 201);
         storedDates.push(result.body.task.dueDate);
-        assert.equal(result.body.task.dueDate, IST_MIDNIGHT_2026_12_28);
+        assert.equal(result.body.task.dueDate, UTC_MIDNIGHT_2026_12_28);
       });
     }
   } finally {
