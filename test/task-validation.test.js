@@ -84,7 +84,7 @@ async function sendCreate(payload) {
         return doc;
       },
     },
-    () => sendRequest("/api/tasks/create-task", "POST", payload),
+    () => sendRequest("/api/tasks", "POST", payload),
   );
 }
 
@@ -109,7 +109,7 @@ async function sendUpdate(body) {
     },
     () =>
       sendRequest(
-        `/api/tasks/update-task/${TASK_ID}`,
+        `/api/tasks/${TASK_ID}`,
         "PATCH",
         body,
       ),
