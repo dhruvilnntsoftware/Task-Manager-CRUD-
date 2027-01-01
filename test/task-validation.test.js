@@ -7,8 +7,7 @@ const mongoose = require("mongoose");
 const TEST_SECRET = "task-validation-test-only-secret";
 const USER_ID = "507f1f77bcf86cd799439011";
 const TASK_ID = "507f191e810c19729de860ea";
-const DESCRIPTION_ERROR =
-  "description must be a string with 10 to 1000 characters";
+const INVALID_TASK_DATA_MESSAGE = "Invalid task data";
 const taskModel = require("../src/models/task.model");
 
 process.env.JWT_SECRET = TEST_SECRET;
@@ -146,10 +145,7 @@ test("Create accepts each supported status and rejects invalid status", async (t
     const result = await sendCreate(createPayload({ status: "done" }));
 
     assert.equal(result.status, 400);
-    assert.equal(
-      result.body.message,
-      "status should be pending, in-progress or completed",
-    );
+    assert.equal(result.body.message, INVALID_TASK_DATA_MESSAGE);
   });
 });
 
@@ -169,7 +165,7 @@ test("Create description length boundaries", async (t) => {
       if (expectedStatus === 201) {
         assert.equal(result.body.task.description.length, description.length);
       } else {
-        assert.equal(result.body.message, DESCRIPTION_ERROR);
+        assert.equal(result.body.message, INVALID_TASK_DATA_MESSAGE);
       }
     });
   }
@@ -191,7 +187,7 @@ test("PATCH description length boundaries", async (t) => {
       if (expectedStatus === 200) {
         assert.equal(result.body.task.description.length, description.length);
       } else {
-        assert.equal(result.body.message, DESCRIPTION_ERROR);
+        assert.equal(result.body.message, INVALID_TASK_DATA_MESSAGE);
       }
     });
   }

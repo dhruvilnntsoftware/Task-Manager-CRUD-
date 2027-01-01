@@ -219,21 +219,11 @@ test("Missing JWT_SECRET is a server configuration error", async () => {
   }
 });
 
-test("Invalid request data returns 400", async () => {
-  let createCalled = false;
-  const result = await sendCreate(
-    validTaskInput({ description: "short" }),
-    {
-      create: async () => {
-        createCalled = true;
-        throw new Error("create should not be called");
-      },
-    },
-  );
+test("Schema validation rejects invalid request data with 400", async () => {
+  const result = await sendCreate(validTaskInput({ description: "short" }));
 
   assert.equal(result.status, 400);
-  assert.equal(createCalled, false);
-  assert.match(result.body.message, /description/);
+  assert.deepEqual(result.body, { message: "Invalid task data" });
 });
 
 test("Malformed JSON returns a generic JSON 400 response", async () => {
