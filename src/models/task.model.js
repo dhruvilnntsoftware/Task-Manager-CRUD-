@@ -14,6 +14,7 @@ const taskSchema = new mongoose.Schema(
       required: [true, "Title is required"],
       minlength: [3, "Title must be at least 3 characters long"],
       maxlength: [100, "Title must be less than 100 characters long"],
+      cast: [false, "Title must be string"],
     },
     description: {
       type: String,
@@ -21,10 +22,15 @@ const taskSchema = new mongoose.Schema(
       required: [true, "Description is required"],
       minlength: [10, "Description must be at least 10 characters long"],
       maxlength: [1000, "Description must be at most 1000 characters long"],
+      cast: [false, "Description must be string"],
     },
     status: {
       type: String,
       enum: ["pending", "in-progress", "completed"],
+      required: [
+        true,
+        "Status is required and it must be pending, in-progress,complete",
+      ],
       default: "pending",
     },
     dueDate: {
