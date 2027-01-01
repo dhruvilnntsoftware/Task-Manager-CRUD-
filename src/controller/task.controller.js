@@ -214,12 +214,13 @@ async function deleteTaskController(req, res) {
       return res.status(400).json({ message: "invalid task ID" });
     }
 
-    const task = await taskModel.findOne({ _id: taskID, user: req.user.id });
+    const task = await taskModel.findOneAndDelete({
+      _id: taskID,
+      user: req.user.id,
+    });
     if (!task) {
       return res.status(404).json({ message: "task not found" });
     }
-
-    await taskModel.deleteOne({ _id: taskID, user: req.user.id });
 
     return res.status(204).end();
   } catch (err) {
