@@ -1,6 +1,6 @@
 # Due-Date Test Report
 
-> Current status: the confirmed controller issues have been fixed. The original findings below are retained as a **pre-fix baseline**. The latest required test run is documented in section 8.
+> Sections 1–6 are the **pre-fix baseline**. Section 7 records an intermediate implementation that was later superseded. Section 8 documents current behavior and verification.
 
 ## 1. Baseline test results before the fix
 
@@ -105,13 +105,13 @@ Clock frozen at December 28, 2026 in IST.
 
 | Test case | Input | Actual response | Result | Explanation |
 |---|---|---|---|---|
-| Title only, dueDate omitted | `{"title":"Renamed task"}` | HTTP 200; `task uppdated successfully`; existing dueDate remains `2028-12-20T00:00:00.000Z` | Pass | PATCH allows the date to be omitted when another valid field is changed. |
-| Status only, dueDate omitted | `{"status":"completed"}` | HTTP 200; `task uppdated successfully`; existing dueDate remains `2028-12-20T00:00:00.000Z` | Pass | PATCH allows the date to be omitted when another valid field is changed. |
-| Due date today | `{"dueDate":"2026-12-28"}` | HTTP 200; `task uppdated successfully`; dueDate `2026-12-28T00:00:00.000Z` | Pass for acceptance; storage check fails | Accepted, but not stored at midnight IST. |
-| Due date future | `{"dueDate":"2027-01-01"}` | HTTP 200; `task uppdated successfully`; dueDate `2027-01-01T00:00:00.000Z` | Pass | Correctly accepted as future. |
+| Title only, dueDate omitted | `{"title":"Renamed task"}` | HTTP 200; `task updated successfully`; existing dueDate remains `2028-12-20T00:00:00.000Z` | Pass | PATCH allows the date to be omitted when another valid field is changed. |
+| Status only, dueDate omitted | `{"status":"completed"}` | HTTP 200; `task updated successfully`; existing dueDate remains `2028-12-20T00:00:00.000Z` | Pass | PATCH allows the date to be omitted when another valid field is changed. |
+| Due date today | `{"dueDate":"2026-12-28"}` | HTTP 200; `task updated successfully`; dueDate `2026-12-28T00:00:00.000Z` | Pass for acceptance; storage check fails | Accepted, but not stored at midnight IST. |
+| Due date future | `{"dueDate":"2027-01-01"}` | HTTP 200; `task updated successfully`; dueDate `2027-01-01T00:00:00.000Z` | Pass | Correctly accepted as future. |
 | Due date past | `{"dueDate":"2026-12-27"}` | HTTP 400; due-date message | Pass | Rejected by lexical comparison. |
-| Slash format | `{"dueDate":"2028/12/20"}` | HTTP 200; `task uppdated successfully`; dueDate `2028-12-19T18:30:00.000Z` | **Fail** | Invalid format passes controller comparison and is cast on assignment. |
-| Impossible date | `{"dueDate":"2027-02-29"}` | HTTP 200; `task uppdated successfully`; dueDate `2027-03-01T00:00:00.000Z` | **Fail** | Mongoose normalizes and accepts the impossible date. |
+| Slash format | `{"dueDate":"2028/12/20"}` | HTTP 200; `task updated successfully`; dueDate `2028-12-19T18:30:00.000Z` | **Fail** | Invalid format passes controller comparison and is cast on assignment. |
+| Impossible date | `{"dueDate":"2027-02-29"}` | HTTP 200; `task updated successfully`; dueDate `2027-03-01T00:00:00.000Z` | **Fail** | Mongoose normalizes and accepts the impossible date. |
 | Null dueDate | `{"dueDate":null}` | HTTP 500; `{"message":"tasks validation failed: dueDate: Due date is required"}` | **Fail** | Null is assigned; schema validation fails at save and the controller reports 500 instead of 400. |
 
 ## 5. Pre-fix IST and MongoDB storage results
@@ -163,23 +163,21 @@ The 15 failed case assertions were:
 
 The four corresponding parent test groups also fail in TAP because their child assertions failed. This is why the runner reports 19 failed tests while there are 15 individual failing case assertions.
 
-## 7. Fixes implemented
+## 7. Earlier intermediate implementation (superseded)
 
-1. Added one shared validator in the controller for both Create and Update. It requires a string matching `YYYY-MM-DD`, checks actual month/day bounds and Gregorian leap years, then rejects dates before today's explicitly formatted `Asia/Kolkata` calendar date.
-2. Both API paths now assign a `Date` representing midnight IST, computed by subtracting the fixed IST offset from UTC midnight. Mongoose receives a validated `Date` rather than the original client input.
-3. Create routes all invalid dueDate values, including missing values, through the shared validation response. PATCH still skips date validation when the property is omitted, but an explicit `null` is rejected with HTTP 400.
-4. The Mongoose casting tests remain separate; schema casting is not used as API input validation.
+1. An earlier intermediate version added one shared validator for Create and Update. It required a string matching `YYYY-MM-DD`, checked calendar validity, and rejected dates before today's `Asia/Kolkata` date. The current implementation instead permits past dates and accepts ISO date-time strings.
+2. That version stored dates at midnight IST. The current implementation stores date-only values at UTC midnight and preserves the instant represented by ISO date-time values.
+3. That version routed missing and invalid due-date values through a shared validation response. Current behavior is described and tested in section 8.
+4. Mongoose casting checks remain separate from API input validation.
 
 ## 8. Post-fix verification
 
-- Command: `node --test test/due-date.test.js`
-- Result: **66 tests passed, 0 failed**.
-- The suite includes all pre-existing cases plus valid century leap-day, Update date-with-time, Update numeric dueDate, and Update empty-string dueDate cases.
-- Create and Update reject malformed formats, time-bearing inputs, impossible dates, non-string values, null, and empty strings with HTTP 400.
-- Create still rejects a missing dueDate. PATCH still allows title-only and status-only updates without dueDate; PATCH with explicit `null` returns HTTP 400.
-- With the test clock frozen at `2026-12-28T06:30:00.000Z`, IST today is `2026-12-28`; December 27 is rejected, and December 28 and 29 are accepted.
-- December 28 is serialized as `2026-12-27T18:30:00.000Z`, the UTC instant for midnight IST, on both Create and Update.
-- The canonical date behavior and IST conversion pass under `UTC`, `America/Los_Angeles`, and `Asia/Kolkata` process timezones.
-- Casting observations were performed using in-memory document validation only. API tests used an ephemeral HTTP listener and stubbed model write operations; no development database was connected.
+- Command: `npm test`
+- Current result: **105 tests passed, 0 failed**.
+- Create and Update accept valid `YYYY-MM-DD` and ISO 8601 date-time strings, including past dates. Malformed formats, impossible calendar dates, and non-string values are rejected with HTTP 400.
+- Create rejects a missing dueDate. PATCH allows title-only and status-only updates without dueDate; an explicitly supplied invalid dueDate is rejected.
+- Date-only values are serialized at UTC midnight. ISO date-time values preserve their represented instant. Date-only handling passes under `UTC`, `America/Los_Angeles`, and `Asia/Kolkata` process timezones.
+- Title, description, and status constraints are enforced by the Mongoose schema. The controller handles request field filtering and due-date string/format validation, and converts Mongoose validation/cast failures into HTTP 400 responses.
+- API tests use an ephemeral HTTP listener and stubbed model writes; no development database is required. The Mongoose casting checks use in-memory document validation only.
 
-The implementation change is limited to [task.controller.js](./src/controller/task.controller.js). [test/due-date.test.js](./test/due-date.test.js) contains the regression tests. The Mongoose model, routes, middleware, and unrelated CRUD behavior were not changed.
+Sections 1–6 above document the pre-fix baseline; section 7 documents an intermediate implementation that was superseded. Section 8 reflects the current behavior. Regression coverage is maintained in [test/due-date.test.js](./test/due-date.test.js), [test/error-handling.test.js](./test/error-handling.test.js), and [test/task-validation.test.js](./test/task-validation.test.js).
