@@ -51,6 +51,11 @@ function isValidDueDateFormat(dueDate) {
 
 async function createTaskController(req, res) {
   try {
+    if (!req.body) {
+      return res.status(400).json({ message: "invalid req.body" });
+    }
+
+    const { title, description, status, dueDate } = req.body;
     const allowedFields = ["title", "description", "status", "dueDate"];
     const providedFields = Object.keys(req.body || {});
 
@@ -59,35 +64,6 @@ async function createTaskController(req, res) {
     );
     if (invalidFields.length > 0) {
       return res.status(400).json({ message: "invalid fields provided" });
-    }
-
-    const { title, description, status, dueDate } = req.body;
-    if (!title || !description || !dueDate) {
-      return res.status(400).json({ message: "All fields are required" });
-    } else if (
-      typeof title !== "string" ||
-      title.trim().length < 3 ||
-      title.trim().length > 100
-    ) {
-      return res.status(400).json({
-        message:
-          "title must be string and it's characters should be between 3 to 100",
-      });
-    } else if (
-      typeof description !== "string" ||
-      description.trim().length < 10 ||
-      description.trim().length > 1000
-    ) {
-      return res.status(400).json({
-        message: "description must be a string with 10 to 1000 characters",
-      });
-    } else if (
-      status !== undefined &&
-      !["pending", "in-progress", "completed"].includes(status)
-    ) {
-      return res.status(400).json({
-        message: "status should be pending, in-progress or completed",
-      });
     }
 
     if (typeof dueDate !== "string") {
@@ -104,8 +80,8 @@ async function createTaskController(req, res) {
 
     const task = await taskModel.create({
       user: req.user.id,
-      title: title.trim(),
-      description: description.trim(),
+      title: title,
+      description: description,
       status,
       dueDate: selectedDueDate,
     });
@@ -156,6 +132,10 @@ async function getTaskController(req, res) {
 
 async function updateTaskController(req, res) {
   try {
+    if (!req.body) {
+      return res.status(400).json({ message: "invalid req.body" });
+    }
+
     const taskID = req.params.id;
     const { title, description, status, dueDate } = req.body;
     const allowedFields = ["title", "description", "status", "dueDate"];
@@ -190,41 +170,14 @@ async function updateTaskController(req, res) {
     }
 
     if (title !== undefined) {
-      if (
-        typeof title !== "string" ||
-        title.trim().length < 3 ||
-        title.trim().length > 100
-      ) {
-        return res.status(400).json({
-          message:
-            "title must be string and it's characters should be between 3 to 100",
-        });
-      }
-      task.title = title.trim();
+      task.title = title;
     }
-
     if (description !== undefined) {
-      if (
-        typeof description !== "string" ||
-        description.trim().length < 10 ||
-        description.trim().length > 1000
-      ) {
-        return res.status(400).json({
-          message: "description must be a string with 10 to 1000 characters",
-        });
-      }
-      task.description = description.trim();
+      task.description = description;
     }
-
     if (status !== undefined) {
-      if (!["pending", "in-progress", "completed"].includes(status)) {
-        return res.status(400).json({
-          message: "status should be pending, in-progress or completed",
-        });
-      }
       task.status = status;
     }
-
     if (dueDate !== undefined) {
       if (typeof dueDate !== "string") {
         return res.status(400).json({ message: "due date must be a string" });
@@ -261,12 +214,13 @@ async function deleteTaskController(req, res) {
       return res.status(400).json({ message: "invalid task ID" });
     }
 
-    const task = await taskModel.findOne({ _id: taskID, user: req.user.id });
+    const task = await taskModel.findOneAndDelete({
+      _id: taskID,
+      user: req.user.id,
+    });
     if (!task) {
       return res.status(404).json({ message: "task not found" });
     }
-
-    await taskModel.deleteOne({ _id: taskID, user: req.user.id });
 
     return res.status(204).end();
   } catch (err) {

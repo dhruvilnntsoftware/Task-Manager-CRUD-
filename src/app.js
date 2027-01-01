@@ -10,6 +10,11 @@ app.use(cookieParser());
 
 app.use("/api/tasks", taskRouter);
 
+app.use((req, res, next) => {
+  res.status(404).json({ message: "Route not found" });
+  next();
+});
+
 app.use((error, _req, res, next) => {
   if (res.headersSent) {
     return next(error);

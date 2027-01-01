@@ -6,7 +6,7 @@ A Node.js and Express REST API for creating, listing, retrieving, updating, and 
 
 - Node.js
 - MongoDB (local or hosted)
-- A JWT secret and a valid signed token for an existing user
+- A JWT secret and a signed token with a valid MongoDB ObjectId in its `id` claim
 
 ## Setup
 
@@ -21,6 +21,7 @@ A Node.js and Express REST API for creating, listing, retrieving, updating, and 
    ```env
    MONGO_URI=mongodb://127.0.0.1:27017/task-manager
    JWT_SECRET=replace-with-a-long-random-secret
+   PORT=3000
    ```
 
    Set `MONGO_URI` to your MongoDB connection string. Keep `.env` and real secrets out of source control.
@@ -31,7 +32,7 @@ A Node.js and Express REST API for creating, listing, retrieving, updating, and 
    npm start
    ```
 
-   The API listens on port `3000`. For development with automatic restarts:
+   The API listens on the configured `PORT`, defaulting to `3000`. For development with automatic restarts:
 
    ```sh
    npm run dev
@@ -44,7 +45,7 @@ Every task endpoint requires a JWT in the `token` cookie. The token must be sign
 For local testing, generate a token from the project root:
 
 ```sh
-node scripts/generate-token
+node scripts/generate-token.js
 ```
 
 The script prints a generated user ID and token. The token expires after one hour. In Postman, open **Cookies** for your local API host, add a cookie named `token`, and paste the printed token as its value. Alternatively, send the cookie header:
@@ -53,7 +54,7 @@ The script prints a generated user ID and token. The token expires after one hou
 Cookie: token=<your-jwt>
 ```
 
-The script creates a token identity for testing; it does not insert a user document into MongoDB. Missing, invalid, expired, or malformed tokens receive `401 Unauthorized`.
+The script creates a token identity for testing; it does not insert a user document into MongoDB. The API validates the token signature and ObjectId claim without looking up a user document. Missing, invalid, expired, or malformed tokens receive `401 Unauthorized`.
 
 ## Task fields
 
