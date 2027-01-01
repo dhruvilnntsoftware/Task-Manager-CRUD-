@@ -237,6 +237,13 @@ test("Malformed JSON returns a generic JSON 400 response", async () => {
   assert.deepEqual(result.body, { message: "Invalid JSON request body" });
 });
 
+test("Unknown routes return JSON 404", async () => {
+  const result = await request("/not-a-route");
+
+  assert.equal(result.status, 404);
+  assert.deepEqual(result.body, { message: "Route not found" });
+});
+
 test("A non-existent task returns 404", async () => {
   const result = await withModelOverrides(
     { findOne: async () => null },
