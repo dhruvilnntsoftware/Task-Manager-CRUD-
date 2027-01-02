@@ -64,7 +64,7 @@ async function request(path, { method = "GET", token, body, rawBody } = {}) {
   });
   return {
     status: response.status,
-    body: await response.json(),
+    body: response.status === 204 ? null : await response.json(),
   };
 }
 
@@ -121,13 +121,23 @@ test("Expired JWT token returns 401", async () => {
   assert.equal(result.body.message, "Unauthorized access");
 });
 
-test("Valid JWT token reaches the list controller with the owner filter", async () => {
+test("Task list uses the owner filter and sorts newest first", async () => {
   let queryFilter;
+  let sortOrder;
+  const tasks = [
+    { _id: "newer-task", createdAt: "2027-01-02T10:00:00.000Z" },
+    { _id: "older-task", createdAt: "2027-01-01T10:00:00.000Z" },
+  ];
   const result = await withModelOverrides(
     {
       find: (filter) => {
         queryFilter = filter;
-        return { sort: async () => [] };
+        return {
+          sort: async (order) => {
+            sortOrder = order;
+            return tasks;
+          },
+        };
       },
     },
     () =>
@@ -137,8 +147,9 @@ test("Valid JWT token reaches the list controller with the owner filter", async 
   );
 
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body.tasks, []);
-  assert.equal(queryFilter.user, USER_ID);
+  assert.deepEqual(result.body.tasks, tasks);
+  assert.deepEqual(queryFilter, { user: USER_ID });
+  assert.deepEqual(sortOrder, { createdAt: -1 });
 });
 
 test("GET task by ID returns the task using the owner filter", async () => {
@@ -257,6 +268,112 @@ test("A non-existent task returns 404", async () => {
 
   assert.equal(result.status, 404);
   assert.deepEqual(result.body, { message: "task not found" });
+});
+
+test("PATCH rejects an invalid task ID without looking up a task", async () => {
+  let lookupCalled = false;
+  const result = await withModelOverrides(
+    {
+      findOne: async () => {
+        lookupCalled = true;
+        return null;
+      },
+    },
+    () =>
+      request("/api/tasks/not-an-object-id", {
+        method: "PATCH",
+        token: makeToken(),
+        body: { title: "Updated title" },
+      }),
+  );
+
+  assert.equal(result.status, 400);
+  assert.deepEqual(result.body, { message: "invalid task ID" });
+  assert.equal(lookupCalled, false);
+});
+
+test("PATCH scopes task lookup to the authenticated user", async () => {
+  let queryFilter;
+  const task = {
+    _id: TASK_ID,
+    status: "pending",
+    save: async function saveWithoutDatabase() {
+      return this;
+    },
+  };
+  const result = await withModelOverrides(
+    {
+      findOne: async (filter) => {
+        queryFilter = filter;
+        return task;
+      },
+    },
+    () =>
+      request(`/api/tasks/${TASK_ID}`, {
+        method: "PATCH",
+        token: makeToken(),
+        body: { status: "completed" },
+      }),
+  );
+
+  assert.equal(result.status, 200);
+  assert.deepEqual(queryFilter, { _id: TASK_ID, user: USER_ID });
+});
+
+test("DELETE task returns 204 when the task is deleted", async () => {
+  let deleteFilter;
+  const result = await withModelOverrides(
+    {
+      findOneAndDelete: async (filter) => {
+        deleteFilter = filter;
+        return { _id: TASK_ID };
+      },
+    },
+    () =>
+      request(`/api/tasks/${TASK_ID}`, {
+        method: "DELETE",
+        token: makeToken(),
+      }),
+  );
+
+  assert.equal(result.status, 204);
+  assert.equal(result.body, null);
+  assert.deepEqual(deleteFilter, { _id: TASK_ID, user: USER_ID });
+});
+
+test("DELETE task returns 404 when the task does not exist", async () => {
+  const result = await withModelOverrides(
+    { findOneAndDelete: async () => null },
+    () =>
+      request(`/api/tasks/${TASK_ID}`, {
+        method: "DELETE",
+        token: makeToken(),
+      }),
+  );
+
+  assert.equal(result.status, 404);
+  assert.deepEqual(result.body, { message: "task not found" });
+});
+
+test("DELETE rejects an invalid task ID without deleting a task", async () => {
+  let deleteCalled = false;
+  const result = await withModelOverrides(
+    {
+      findOneAndDelete: async () => {
+        deleteCalled = true;
+        return null;
+      },
+    },
+    () =>
+      request("/api/tasks/not-an-object-id", {
+        method: "DELETE",
+        token: makeToken(),
+      }),
+  );
+
+  assert.equal(result.status, 400);
+  assert.deepEqual(result.body, { message: "invalid task ID" });
+  assert.equal(deleteCalled, false);
 });
 
 test("Mongoose ValidationError returns 400 without exposing its message", async () => {
