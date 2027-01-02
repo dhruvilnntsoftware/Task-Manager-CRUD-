@@ -18,7 +18,7 @@ function handleTaskControllerError(res, error, operation) {
 }
 
 function isValidTimezone(dueDate) {
-  const timePart = dueDate.split("T")[1];                                                
+  const timePart = dueDate.split("T")[1];
   return (
     timePart === undefined ||
     timePart.endsWith("Z") ||
