@@ -149,12 +149,20 @@ test("Create accepts each supported status and rejects invalid status", async (t
   });
 });
 
-test("Create and PATCH reject null status and non-string title", async (t) => {
+test("Create and PATCH reject invalid status and field types", async (t) => {
   const cases = [
     ["Create with null status", () => sendCreate(createPayload({ status: null }))],
     ["PATCH with null status", () => sendUpdate({ status: null })],
     ["Create with numeric title", () => sendCreate(createPayload({ title: 123 }))],
     ["PATCH with numeric title", () => sendUpdate({ title: 123 })],
+    ["Create with boolean title", () => sendCreate(createPayload({ title: true }))],
+    ["PATCH with boolean title", () => sendUpdate({ title: true })],
+    ["Create with numeric description", () => sendCreate(createPayload({ description: 123 }))],
+    ["PATCH with numeric description", () => sendUpdate({ description: 123 })],
+    ["Create with array description", () => sendCreate(createPayload({ description: [] }))],
+    ["PATCH with array description", () => sendUpdate({ description: [] })],
+    ["Create with object description", () => sendCreate(createPayload({ description: {} }))],
+    ["PATCH with object description", () => sendUpdate({ description: {} })],
   ];
 
   for (const [name, sendRequestForCase] of cases) {
