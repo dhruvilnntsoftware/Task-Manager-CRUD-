@@ -63,9 +63,9 @@ The script creates a token identity for testing; it does not insert a user docum
 | `title` | string | Required on create; 3–100 characters |
 | `description` | string | Required on create; 10–1000 characters |
 | `status` | string | `pending`, `in-progress`, or `completed`; defaults to `pending` |
-| `dueDate` | string | Required on create; valid `YYYY-MM-DD` or ISO 8601 date-time (for example, `2099-12-31T10:00:00Z`); past dates are allowed |
+| `dueDate` | string | Required on create; valid `YYYY-MM-DD` or ISO 8601 date-time. Allowed timezone forms are uppercase `Z` and colon-separated offsets such as `+05:30` (for example, `2099-12-31T10:00:00Z` or `2099-12-31T10:00:00+05:30`); past dates are allowed |
 
-Date-only values are stored at UTC midnight. ISO 8601 date-times are stored as their represented instant. On update, `dueDate` is optional if another field is being changed.
+Date-only values are stored at UTC midnight. Date-times without a timezone are rejected with `400 Bad Request` to avoid interpreting the same input differently across server timezones. Lowercase `z` and offsets without a colon (such as `+0530`) are not accepted. Date-times with uppercase `Z` or an explicit `±HH:MM` offset are stored as their represented instant. On update, `dueDate` is optional if another field is being changed.
 
 ## API
 

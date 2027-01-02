@@ -195,6 +195,11 @@ test("Create API due-date validation matrix", async (t) => {
     ["Leading/trailing spaces", " 2028-12-20 ", 400],
     ["Date with time", "2028-12-20T00:00:00Z", 201],
     ["ISO UTC date-time", "2099-12-31T10:00:00Z", 201],
+    ["ISO offset date-time", "2099-12-31T10:00:00+05:30", 201],
+    ["Lowercase z timezone", "2099-12-31T10:00:00z", 400],
+    ["Offset without colon", "2099-12-31T10:00:00+0530", 400],
+    ["Date-time without timezone", "2099-12-31T10:00:00", 400],
+    ["Date-time with both Z and offset", "2099-12-31T10:00:00Z+05:30", 400],
     ["Impossible February date (past)", "2026-02-30", 400],
     ["Non-leap February date", "2027-02-29", 400],
     ["Impossible April date (past)", "2026-04-31", 400],
@@ -232,6 +237,11 @@ test("Update API validation and partial-update matrix", async (t) => {
     ["Slash format", { dueDate: "2028/12/20" }, 400],
     ["Date with time", { dueDate: "2028-12-20T00:00:00Z" }, 200],
     ["ISO UTC date-time", { dueDate: "2099-12-31T10:00:00Z" }, 200],
+    ["ISO offset date-time", { dueDate: "2099-12-31T10:00:00+05:30" }, 200],
+    ["Lowercase z timezone", { dueDate: "2099-12-31T10:00:00z" }, 400],
+    ["Offset without colon", { dueDate: "2099-12-31T10:00:00+0530" }, 400],
+    ["Date-time without timezone", { dueDate: "2099-12-31T10:00:00" }, 400],
+    ["Date-time with both Z and offset", { dueDate: "2099-12-31T10:00:00Z+05:30" }, 400],
     ["Impossible calendar date", { dueDate: "2027-02-29" }, 400],
     ["Century non-leap date", { dueDate: "2100-02-29" }, 400],
     ["Number dueDate", { dueDate: Date.UTC(2028, 11, 20) }, 400],
@@ -272,6 +282,14 @@ test("Date-only input stores UTC midnight and past dates are accepted", async (t
     assert.equal(result.status, 201);
     assert.equal(result.body.task.dueDate, "2099-12-31T10:00:00.000Z");
   });
+
+  await t.test("Explicit offset preserves its represented instant", async (t) => {
+    const dueDate = "2099-12-31T10:00:00+05:30";
+    const result = await sendCreate(dueDate);
+    reportHttpResult(t, dueDate, result);
+    assert.equal(result.status, 201);
+    assert.equal(result.body.task.dueDate, "2099-12-31T04:30:00.000Z");
+  });
 });
 
 test("Date-only due dates are timezone-independent", async (t) => {
@@ -298,6 +316,35 @@ test("Date-only due dates are timezone-independent", async (t) => {
   }
 
   assert.equal(new Set(storedDates).size, 1);
+});
+
+test("Offset date-times resolve to the same instant across server timezones", async (t) => {
+  const originalTimezone = process.env.TZ;
+  const dueDate = "2099-12-31T10:00:00+05:30";
+  const expectedInstant = "2099-12-31T04:30:00.000Z";
+
+  try {
+    for (const timezone of ["UTC", "Asia/Kolkata"]) {
+      process.env.TZ = timezone;
+      await t.test(timezone, async (t) => {
+        const createResult = await sendCreate(dueDate);
+        reportHttpResult(t, `${dueDate} (${timezone})`, createResult);
+        assert.equal(createResult.status, 201);
+        assert.equal(createResult.body.task.dueDate, expectedInstant);
+
+        const updateResult = await sendUpdate({ dueDate });
+        reportHttpResult(t, { dueDate, timezone }, updateResult);
+        assert.equal(updateResult.status, 200);
+        assert.equal(updateResult.body.task.dueDate, expectedInstant);
+      });
+    }
+  } finally {
+    if (originalTimezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = originalTimezone;
+    }
+  }
 });
 
 test("Mongoose slash-date casting varies with process timezone", async (t) => {

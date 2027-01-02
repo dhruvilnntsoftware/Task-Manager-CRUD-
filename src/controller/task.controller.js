@@ -17,8 +17,17 @@ function handleTaskControllerError(res, error, operation) {
   return res.status(500).json({ message: "Internal server error" });
 }
 
+function isValidTimezone(dueDate) {
+  const timePart = dueDate.split("T")[1];
+  return (
+    timePart === undefined ||
+    timePart.endsWith("Z") ||
+    /[+-]\d{2}:\d{2}$/.test(timePart)
+  );
+}
+
 function isValidDueDateFormat(dueDate) {
-  let datePart = dueDate.split("T")[0];
+  const datePart = dueDate.split("T")[0];
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
 
   if (!match) {
@@ -73,7 +82,8 @@ async function createTaskController(req, res) {
     const selectedDueDate = new Date(dueDate);
     if (
       Number.isNaN(selectedDueDate.getTime()) ||
-      !isValidDueDateFormat(dueDate)
+      !isValidDueDateFormat(dueDate) ||
+      !isValidTimezone(dueDate)
     ) {
       return res.status(400).json({ message: "invalid due date or format" });
     }
@@ -185,7 +195,8 @@ async function updateTaskController(req, res) {
       const updatedDueDate = new Date(dueDate);
       if (
         Number.isNaN(updatedDueDate.getTime()) ||
-        !isValidDueDateFormat(dueDate)
+        !isValidDueDateFormat(dueDate) ||
+        !isValidTimezone(dueDate)
       ) {
         return res.status(400).json({ message: "invalid due date or format" });
       }
