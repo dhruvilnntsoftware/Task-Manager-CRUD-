@@ -149,6 +149,24 @@ test("Create accepts each supported status and rejects invalid status", async (t
   });
 });
 
+test("Create and PATCH reject null status and non-string title", async (t) => {
+  const cases = [
+    ["Create with null status", () => sendCreate(createPayload({ status: null }))],
+    ["PATCH with null status", () => sendUpdate({ status: null })],
+    ["Create with numeric title", () => sendCreate(createPayload({ title: 123 }))],
+    ["PATCH with numeric title", () => sendUpdate({ title: 123 })],
+  ];
+
+  for (const [name, sendRequestForCase] of cases) {
+    await t.test(name, async () => {
+      const result = await sendRequestForCase();
+
+      assert.equal(result.status, 400);
+      assert.equal(result.body.message, INVALID_TASK_DATA_MESSAGE);
+    });
+  }
+});
+
 test("Create description length boundaries", async (t) => {
   const cases = [
     ["10 characters", "x".repeat(10), 201],
