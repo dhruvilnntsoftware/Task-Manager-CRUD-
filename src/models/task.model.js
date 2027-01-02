@@ -29,7 +29,7 @@ const taskSchema = new mongoose.Schema(
       enum: ["pending", "in-progress", "completed"],
       required: [
         true,
-        "Status is required and it must be pending, in-progress,complete",
+        "Status is required and it must be pending, in-progress, completed",
       ],
       default: "pending",
     },
