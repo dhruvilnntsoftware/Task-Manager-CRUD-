@@ -173,11 +173,12 @@ The four corresponding parent test groups also fail in TAP because their child a
 ## 8. Post-fix verification
 
 - Command: `npm test`
-- Current result: **120 tests passed, 0 failed**.
-- Create and Update accept valid `YYYY-MM-DD` and ISO 8601 date-time strings with `Z` or an explicit offset, including past dates. Missing timezones, combined `Z` plus offset suffixes, malformed formats, impossible calendar dates, and non-string values are rejected with HTTP 400.
+- Current result: **137 tests passed, 0 failed**.
+- Create and Update accept valid `YYYY-MM-DD` and ISO 8601 date-time strings with uppercase `Z` or a colon-separated offset, including past dates. Missing timezones, lowercase `z`, offsets without a colon, combined `Z` plus offset suffixes, malformed formats, impossible calendar dates, and non-string values are rejected with HTTP 400.
 - Create rejects a missing dueDate. PATCH allows title-only and status-only updates without dueDate; an explicitly supplied invalid dueDate is rejected.
 - Date-only values are serialized at UTC midnight. ISO date-time values preserve their represented instant. Date-only handling passes under `UTC`, `America/Los_Angeles`, and `Asia/Kolkata` process timezones.
-- Title, description, and status constraints are enforced by the Mongoose schema. API regression tests verify that `status: null` and numeric titles are rejected with HTTP 400 on both Create and PATCH. The controller handles request field filtering and due-date string/format validation, and converts Mongoose validation/cast failures into HTTP 400 responses.
+- Title, description, and status constraints are enforced by the Mongoose schema. API regression tests verify that `status: null`, numeric and boolean titles, and numeric, array, and object descriptions are rejected with HTTP 400 on both Create and PATCH. DELETE regression tests verify `204 No Content` on success and `404 Not Found` when the task does not exist. The controller handles request field filtering and due-date string/format validation, and converts Mongoose validation/cast failures into HTTP 400 responses.
+- CRUD API tests verify invalid task IDs are rejected for GET, PATCH, and DELETE; task-list queries sort by newest first; and GET, PATCH, and DELETE operations apply the authenticated user's ID filter.
 - API tests use an ephemeral HTTP listener and stubbed model writes; no development database is required. The Mongoose casting checks use in-memory document validation only.
 
 Sections 1–6 above document the pre-fix baseline; section 7 documents an intermediate implementation that was superseded. Section 8 reflects the current behavior. Regression coverage is maintained in [test/due-date.test.js](./test/due-date.test.js), [test/error-handling.test.js](./test/error-handling.test.js), and [test/task-validation.test.js](./test/task-validation.test.js).
